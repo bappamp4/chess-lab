@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111827"><meta name="description" content="A two-sided chess analysis laboratory.">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<title>Chess Lab</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#151d30;--muted:#9aa8bf;--accent:#a3e635;--line:#29354c}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top,#17233b,var(--bg) 55%);color:#eef3fb;font:15px system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:1050px;margin:auto;padding:18px 14px 40px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}.brand{font-weight:800;font-size:22px;letter-spacing:.3px}.sub{color:var(--muted);font-size:12px}
+.layout{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(290px,.85fr);gap:16px}.panel{background:#151d30ed;border:1px solid var(--line);border-radius:18px;padding:14px;box-shadow:0 12px 30px #0003}
+.boardwrap{max-width:680px;margin:auto}.turnline{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}.board{display:grid;grid-template-columns:repeat(8,1fr);width:100%;aspect-ratio:1;border:5px solid #29354c;border-radius:8px;overflow:hidden;touch-action:manipulation}
+.sq{position:relative;display:grid;place-items:center;border:0;padding:0;min-width:0;aspect-ratio:1;font-size:clamp(26px,6.5vw,58px);line-height:1;cursor:pointer}.light{background:#e8d7b5;color:#172033}.dark{background:#76916f;color:#172033}.sq.selected{box-shadow:inset 0 0 0 5px #facc15}.sq.legal:after{content:"";position:absolute;width:24%;height:24%;border-radius:50%;background:#173d2a88}.sq.capture:after{content:"";position:absolute;inset:4px;border:4px solid #173d2a99;border-radius:50%}.piece{position:relative;z-index:2;filter:drop-shadow(0 2px 1px #0005)}.coords{position:absolute;left:3px;top:2px;font:10px system-ui;opacity:.7}.arrowlayer{position:absolute;inset:0;pointer-events:none;width:100%;height:100%;z-index:3}
+.boardbox{position:relative}.controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.btn,select,input{font:inherit}.btn{background:#26334b;color:#eef3fb;border:1px solid #40516e;border-radius:10px;padding:9px 12px;cursor:pointer}.btn.primary{background:#36551b;border-color:#668f35}.btn:disabled{opacity:.4;cursor:not-allowed}.status{color:var(--muted);font-size:13px;margin-top:10px;min-height:20px}
+h2{font-size:16px;margin:0 0 12px}.field{margin:14px 0}.field label{display:flex;justify-content:space-between;gap:8px;margin-bottom:7px}.field small{color:var(--muted)}select{width:100%;background:#0e1628;color:#eef3fb;border:1px solid #40516e;border-radius:10px;padding:10px}.range{width:100%;accent-color:var(--accent)}
+.analysis{display:grid;gap:10px}.sidecard{background:#0e1628;border:1px solid var(--line);border-radius:12px;padding:12px}.sidehead{display:flex;justify-content:space-between;align-items:center}.move{font-size:21px;font-weight:800;margin:6px 0}.muted{color:var(--muted);font-size:12px}.explain{font-size:13px;line-height:1.45;color:#d2dced}.history{max-height:190px;overflow:auto;display:flex;flex-wrap:wrap;gap:7px}.chip{background:#202c42;border-radius:7px;padding:5px 8px;font-size:12px}.hintrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.toggle{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted)}.footer{margin-top:14px;color:var(--muted);font-size:11px;line-height:1.5}
+@media(max-width:760px){.layout{grid-template-columns:1fr}.panel{padding:11px}.top{align-items:flex-start}.brand{font-size:20px}}
+</style>
+</head>
+<body>
+<main>
+<header class="top"><div><div class="brand">♟ CHESS LAB</div><div class="sub">Two-sided analysis · your board, your experiments</div></div><button class="btn" id="installBtn" hidden>Install app</button></header>
+<div class="layout">
+<section class="panel">
+ <div class="boardwrap">
+  <div class="turnline"><strong id="turn">White to move</strong><span class="muted" id="eval">Evaluation: --</span></div>
+  <div class="boardbox"><div class="board" id="board" aria-label="Chessboard"></div><svg class="arrowlayer" id="arrows" viewBox="0 0 800 800" preserveAspectRatio="none"></svg></div>
+  <div class="controls">
+   <button class="btn" id="undo">↶ Undo</button><button class="btn" id="redo">↷ Redo</button><button class="btn" id="reset">Reset</button><button class="btn" id="flip">Flip board</button>
+  </div>
+  <div class="status" id="status">Select a piece, then a destination. You control both colours.</div>
+ </div>
+</section>
+<aside class="panel">
+ <h2>Analysis controls</h2>
+ <div class="field"><label><span>Engine strength</span><strong id="eloLabel">1800</strong></label>
+  <input class="range" id="elo" type="range" min="1000" max="3000" step="100" value="1800">
+  <small>Approximate target strength. Engine ratings are not exact human Elo.</small>
+ </div>
+ <div class="field"><label><span>Thinking depth</span><strong id="depthLabel">14</strong></label>
+  <input class="range" id="depth" type="range" min="8" max="22" step="1" value="14">
+ </div>
+ <div class="field"><label><span>Playing personality</span></label>
+  <select id="style"><option value="adaptive">Adaptive · changes plan with the position</option><option value="balanced">Balanced · practical and steady</option><option value="aggressive">Aggressive · initiative and attacks</option><option value="positional">Positional · structure and piece activity</option><option value="defensive">Defensive · safety and counterplay</option></select>
+ </div>
+ <div class="field"><label><span>Recommendation view</span></label>
+  <select id="view"><option value="both">Both colours (one best move each)</option><option value="turn">Side to move only</option></select>
+ </div>
+ <div class="field hintrow"><label class="toggle"><input type="checkbox" id="showArrow" checked> Show best-move arrows</label><button class="btn primary" id="analyze">Get Hint</button></div>
+ <div class="analysis">
+  <div class="sidecard" id="whiteCard"><div class="sidehead"><strong>♔ White recommendation</strong><span class="muted" id="whiteScore">--</span></div><div class="move" id="whiteMove">Waiting…</div><div class="explain" id="whiteWhy">Analysis will appear here.</div></div>
+  <div class="sidecard" id="blackCard"><div class="sidehead"><strong>♚ Black recommendation</strong><span class="muted" id="blackScore">--</span></div><div class="move" id="blackMove">Waiting…</div><div class="explain" id="blackWhy">Analysis will appear here.</div></div>
+ </div>
+ <div class="field"><label><span>Move history</span><small id="plyCount">0 plies</small></label><div class="history" id="history">No moves yet.</div></div>
+ <div class="footer">Chess Lab combines engine calculation with a human-style decision layer. It compares candidate moves, chooses a practical option for the selected strength and playing personality, then rebuilds its plan after every board change. Recommendations are computer-assisted.</div>
+</aside>
+</div>
+</main>
+<script type="module">
+import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/+esm";
+const $=id=>document.getElementById(id);
+let game=new Chess(), selected=null, legalMoves=[], flipped=false, snapshots=[], redoStack=[], worker=null, ready=false, pending={}, analysisToken=0, installPrompt=null, engineBusy=false, stopRequested=false, lastPlan={w:null,b:null}, previousBoardFen="";
+try{const saved=JSON.parse(localStorage.getItem("chesslab_moves")||"[]");saved.forEach(m=>game.move(m));}catch(e){game=new Chess();localStorage.removeItem("chesslab_moves");}
+function persist(){try{localStorage.setItem("chesslab_moves",JSON.stringify(game.history({verbose:true}).map(m=>({from:m.from,to:m.to,promotion:m.promotion}))));}catch(e){}}
+const pieceGlyph={wk:"♔",wq:"♕",wr:"♖",wb:"♗",wn:"♘",wp:"♙",bk:"♚",bq:"♛",br:"♜",bb:"♝",bn:"♞",bp:"♟"};
+const files="abcdefgh", ranks="87654321";
+function squareName(r,c){return files[c]+ranks[r]}
+function squareXY(sq){let f=files.indexOf(sq[0]),r=8-Number(sq[1]);if(flipped){f=7-f;r=7-r}return {x:(f+.5)*100,y:(r+.5)*100};}
+function render(){
+ const board=$("board");board.innerHTML="";
+ const rows=flipped?[7,6,5,4,3,2,1,0]:[0,1,2,3,4,5,6,7];
+ const cols=flipped?[7,6,5,4,3,2,1,0]:[0,1,2,3,4,5,6,7];
+ rows.forEach((r,ri)=>cols.forEach((c,ci)=>{
+  const sq=squareName(r,c),p=game.get(sq),b=document.createElement("button");b.className="sq "+((ri+ci)%2===0?"light":"dark");b.dataset.square=sq;
+  if(selected===sq)b.classList.add("selected");
+  if(legalMoves.some(m=>m.to===sq))b.classList.add(p?"capture":"legal");
+  if(p){const span=document.createElement("span");span.className="piece";span.textContent=pieceGlyph[p.color+p.type];span.style.color=p.color==="w"?"#fff":"#111";span.style.webkitTextStroke=p.color==="w"?"1px #222":"1px #eee";b.append(span);}
+  if(ci===0){const co=document.createElement("span");co.className="coords";co.textContent=flipped?String(ri+1):String(8-ri);b.append(co);}
+  if(ri===7){const co=document.createElement("span");co.className="coords";co.style.left="auto";co.style.right="3px";co.textContent=files[c];b.append(co);}
+  b.addEventListener("click",()=>tap(sq));board.append(b);
+ }));
+ $("turn").textContent=game.isGameOver()?(game.isCheckmate()?"Checkmate":game.isDraw()?"Draw":"Game over"):(game.turn()==="w"?"White":"Black")+" to move";
+ $("plyCount").textContent=game.history().length+" plies";
+ const hist=game.history({verbose:true});$("history").innerHTML=hist.length?hist.map((m,i)=>`<span class="chip">${Math.floor(i/2)+1}${i%2?". ":"... "}${m.san}</span>`).join(""):"No moves yet.";
+}
+function tap(sq){
+ if(selected){
+  const options=legalMoves.filter(m=>m.to===sq);
+  if(options.length){let promotion=options.find(m=>m.promotion==="q");let move=promotion||options[0];if(options.some(m=>m.promotion)){const choice=(prompt("Promote to q, r, b, or n?","q")||"q").toLowerCase();move=options.find(m=>m.promotion===choice)||promotion;}makeMove({from:selected,to:sq,promotion:move.promotion});return;}
+ }
+ const p=game.get(sq);
+ if(p){selected=sq;legalMoves=game.moves({square:sq,verbose:true});}
+ else{selected=null;legalMoves=[];}
+ render();
+}
+function makeMove(m){
+ try{const result=game.move(m);if(!result)return; snapshots.push(result);redoStack=[];selected=null;legalMoves=[];persist();render();analyze();}catch(e){$("status").textContent="That move is not legal.";}
+}
+$("undo").onclick=()=>{const m=game.undo();if(m){redoStack.push(m);selected=null;legalMoves=[];persist();render();analyze();}};
+$("redo").onclick=()=>{const m=redoStack.pop();if(m){game.move({from:m.from,to:m.to,promotion:m.promotion});selected=null;legalMoves=[];persist();render();analyze();}};
+$("reset").onclick=()=>{game.reset();redoStack=[];snapshots=[];selected=null;legalMoves=[];persist();render();analyze();};
+$("flip").onclick=()=>{flipped=!flipped;render();drawArrows();};
+$("elo").oninput=e=>$("eloLabel").textContent=e.target.value;
+$("depth").oninput=e=>$("depthLabel").textContent=e.target.value;
+$("elo").onchange=()=>analyze();
+$("depth").onchange=()=>analyze();
+$("style").onchange=()=>analyze();
+$("analyze").onclick=()=>analyze();
+$("showArrow").onchange=drawArrows;
+$("view").onchange=()=>analyze();
+function ensureWorker(){
+ if(worker)return;
+ const base="https://unpkg.com/stockfish@17.1.0/src/";
+ const workerCode=`self.Module={locateFile:(p)=>${JSON.stringify(base)}+p};importScripts(${JSON.stringify(base+"stockfish-17.1-lite-single-03e3232.js")});`;
+ const blob=new Blob([workerCode],{type:"text/javascript"});worker=new Worker(URL.createObjectURL(blob));
+ worker.onmessage=e=>onEngine(String(e.data));
+ worker.onerror=()=>{$("status").textContent="Chess engine failed to load. Check your internet connection, then reload the page.";};
+ worker.postMessage("uci");
+}
+function onEngine(line){
+ if(line==="uciok"){
+  ready=true;worker.postMessage("setoption name UCI_LimitStrength value true");
+  worker.postMessage("setoption name MultiPV value 5");worker.postMessage("isready");return;
+ }
+ if(line==="readyok"){if(pending.start)runNext();return;}
+ if(line.startsWith("info ")&&pending.current){
+  const depth=Number((line.match(/\bdepth (\d+)/)||[])[1]||0);
+  const multipv=Number((line.match(/\bmultipv (\d+)/)||[])[1]||1);
+  const scoreMatch=line.match(/score (cp|mate) (-?\d+)/);
+  const pv=(line.match(/\bpv (.+)$/)||[])[1]||"";
+  if(scoreMatch&&pv){
+   const score=scoreMatch[1]==="mate"?(Number(scoreMatch[2])>0?10000:-10000):Number(scoreMatch[2]);
+   const old=pending.current.candidates[multipv];
+   if(!old||depth>=old.depth)pending.current.candidates[multipv]={rank:multipv,score,depth,pv,best:pv.split(/\s+/)[0]};
+  }
+  return;
+ }
+ if(line.startsWith("bestmove ")){
+  engineBusy=false;
+  if(stopRequested){stopRequested=false;pending.current=null;runNext();return;}
+  if(!pending.current)return;
+  pending.current.engineBest=line.split(/\s+/)[1];
+  pending.current.best=pending.current.engineBest;
+  pending.current.score=pending.current.candidates[1]?.score??null;
+  pending.current.depth=pending.current.candidates[1]?.depth??0;
+  pending.results.push(pending.current);pending.current=null;runNext();
+ }
+}
+function sideFen(fen,side){const p=fen.split(" ");p[1]=side;p[3]="-";return p.join(" ");}
+function analyze(){
+ const token=++analysisToken;ensureWorker();
+ $("status").textContent="Thinking through candidate moves for both colours…";$("arrows").innerHTML="";
+ ["whiteMove","blackMove"].forEach(id=>$(id).textContent="Calculating…");
+ ["whiteWhy","blackWhy"].forEach(id=>$(id).textContent="Comparing possible plans and replies.");
+ pending={token,queue:[],results:[],current:null,start:false};
+ const view=$("view").value,turn=game.turn(),fen=game.fen(),sides=view==="turn"?[turn]:["w","b"];
+ for(const side of sides)pending.queue.push({side,fen:side===turn?fen:sideFen(fen,side)});
+ pending.start=true;
+ if(engineBusy){stopRequested=true;worker.postMessage("stop");return;}
+ if(ready)worker.postMessage("isready");
+}
+function hashText(text){let h=2166136261;for(let i=0;i<text.length;i++){h^=text.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
+function chooseHumanMove(r,side){
+ const list=Object.values(r.candidates||{}).filter(x=>x.best&&x.best!=="(none)").sort((a,b)=>b.score-a.score);
+ if(!list.length)return r.engineBest;
+ const elo=Number($("elo").value),style=$("style").value;
+ const tolerance=style==="aggressive"?Math.max(18,Math.round((3000-elo)*.055+30)):style==="defensive"?Math.max(12,Math.round((3000-elo)*.035+22)):Math.max(10,Math.round((3000-elo)*.045+18));
+ const best=list[0].score;let pool=list.filter(x=>best-x.score<=tolerance);
+ if(!pool.length)pool=[list[0]];
+ if(style==="positional"){const p=pool.filter(x=>x.rank<=3);if(p.length)pool=p;}
+ if(style==="defensive"){const p=pool.filter(x=>x.rank<=2);if(p.length)pool=p;}
+ return pool[hashText(r.fen+side+style+elo)%pool.length].best;
+}
+function runNext(){
+ if(!pending||pending.token!==analysisToken||engineBusy)return;
+ if(pending.current)return;
+ if(pending.queue.length){
+  const item=pending.queue.shift(),elo=Number($("elo").value),depth=Number($("depth").value);
+  pending.current={...item,candidates:{}};engineBusy=true;
+  worker.postMessage("setoption name UCI_Elo value "+Math.max(1320,Math.min(3000,elo)));
+  worker.postMessage("setoption name Skill Level value "+(elo<1320?Math.max(0,Math.min(3,Math.round((elo-1000)/100))):20));
+  worker.postMessage("setoption name MultiPV value 5");worker.postMessage("position fen "+item.fen);worker.postMessage("go depth "+depth);return;
+ }
+ finishAnalysis();
+}
+function finishAnalysis(){
+ if(!pending||pending.token!==analysisToken)return;
+ const result={w:null,b:null},currentFen=game.fen(),boardChanged=!!previousBoardFen&&previousBoardFen!==currentFen;
+ pending.results.forEach(r=>{
+  r.best=chooseHumanMove(r,r.side);const old=lastPlan[r.side];
+  if(old&&boardChanged){
+   if(old.score!=null&&r.score!=null&&old.score-r.score>80)r.planNote="The latest move made this side's position tougher. I am dropping the old plan and looking for a more resilient route.";
+   else if(old.best!==r.best)r.planNote="The board changed, so my previous idea no longer fits as well. I have shifted to a new plan.";
+   else r.planNote="I tested the previous plan against the new position. It still looks playable, so I am keeping the idea for now.";
+  }else if(old&&old.best!==r.best)r.planNote="After another look, I prefer a different continuation from this position.";
+  lastPlan[r.side]={best:r.best,score:r.score};result[r.side]=r;
+ });
+ previousBoardFen=currentFen;window.lastAnalysis=result;renderCards(result);drawArrows(result);
+ $("status").textContent="Plan rebuilt for the current position. Make any legal move to test it; Chess Lab will rethink after the board changes.";
+}
+function sanFor(fen,uci){try{const temp=new Chess(fen);return temp.move({from:uci.slice(0,2),to:uci.slice(2,4),promotion:uci[4]}).san;}catch(e){return uci;}}
+function moveReason(fen,uci,score,style){
+ const before=new Chess(fen),from=uci.slice(0,2),to=uci.slice(2,4),piece=before.get(from),target=before.get(to),move=before.move({from,to,promotion:uci[4]});
+ if(!move)return "A practical candidate from the current calculation.";
+ const parts=[];
+ if(move.san.includes("#"))parts.push("This finishes the game with checkmate.");
+ else if(move.san.includes("+"))parts.push("It gives check, so the opponent has to answer the immediate threat.");
+ else if(target||move.flags.includes("e"))parts.push("It captures material and changes the balance of the position.");
+ else if(move.san==="O-O"||move.san==="O-O-O")parts.push("Castling gets the king safer and brings a rook toward the centre.");
+ else if(piece?.type==="p"&&["d4","d5","e4","e5","c4","c5"].includes(to))parts.push("This challenges or reinforces central control.");
+ else if(piece?.type==="n"||piece?.type==="b")parts.push("This improves a piece and gives it a more useful role.");
+ else if(piece?.type==="r")parts.push("This improves rook activity and prepares it for an open file or active rank.");
+ else parts.push("This is a practical improving move rather than a move made just for appearance.");
+ if(style==="aggressive")parts.push("The plan is to keep initiative and make the opponent solve problems.");
+ else if(style==="positional")parts.push("The focus is long-term squares, structure and better piece coordination.");
+ else if(style==="defensive")parts.push("The priority is to reduce danger first, then look for counterplay.");
+ else parts.push("The plan is adaptive: keep what works, but reassess if the opponent changes the position.");
+ if(score!=null&&score< -120)parts.push("The position is difficult, so this aims for the most resilient practical chances.");
+ return parts.join(" ");
+}
+function renderCards(res=window.lastAnalysis||{}){
+ const view=$("view").value;
+ ["w","b"].forEach(side=>{
+  const label=side==="w"?"white":"black",r=res[side],show=view==="both"||game.turn()===side;
+  $(label+"Card").style.display=show?"block":"none";
+  if(!r){$(label+"Move").textContent="Waiting…";$(label+"Why").textContent="Analysis will appear here.";return;}
+  $(label+"Move").textContent=r.best&&r.best!=="(none)"?`${r.best.slice(0,2)} → ${r.best.slice(2,4)}${r.best.length>4?"="+r.best[4].toUpperCase():""}`:"No legal move";
+  $(label+"Score").textContent=r.score==null?"--":(r.score>0?"+":"")+(r.score/100).toFixed(2);
+  const style=$("style").value,san=sanFor(r.fen,r.best),why=moveReason(r.fen,r.best,r.score,style);
+  const alternatives=Object.values(r.candidates||{}).filter(x=>x.best&&x.best!==r.best).sort((a,b)=>a.rank-b.rank);
+  const alternate=alternatives.length?" I compared other candidate lines before settling on this one.":"";
+  $(label+"Why").textContent=`I'd play ${san}. ${why}${r.planNote?" "+r.planNote:""}${alternate}`;
+ });
+ const turnRes=res[game.turn()];$("eval").textContent=turnRes?.score!=null?"Eval (to move): "+(turnRes.score>0?"+":"")+(turnRes.score/100).toFixed(2):"Evaluation: --";
+}
+function drawArrows(res=window.lastAnalysis||{}){
+ const svg=$("arrows");svg.innerHTML="";
+ if(!$("showArrow").checked)return;
+ const view=$("view").value,turn=game.turn(),sides=view==="both"?["w","b"]:[turn];
+ const colors={w:"#16a34a",b:"#dc7b27"};
+ sides.forEach(side=>{
+  const r=res[side];if(!r?.best||r.best==="(none)")return;
+  const from=r.best.slice(0,2),to=r.best.slice(2,4);
+  const a=squareXY(from),b=squareXY(to),ns="http://www.w3.org/2000/svg";
+  const line=document.createElementNS(ns,"line");line.setAttribute("x1",a.x);line.setAttribute("y1",a.y);line.setAttribute("x2",b.x);line.setAttribute("y2",b.y);line.setAttribute("stroke",colors[side]);line.setAttribute("stroke-width","7");line.setAttribute("stroke-linecap","round");line.setAttribute("opacity",".9");line.setAttribute("marker-end","url(#arrow"+side+")");svg.append(line);
+ });
+ const defs=document.createElementNS("http://www.w3.org/2000/svg","defs");
+ [["w","#16a34a"],["b","#dc7b27"]].forEach(([s,c])=>{const marker=document.createElementNS(ns,"marker");marker.setAttribute("id","arrow"+s);marker.setAttribute("markerWidth","8");marker.setAttribute("markerHeight","8");marker.setAttribute("refX","5");marker.setAttribute("refY","3");marker.setAttribute("orient","auto");const path=document.createElementNS(ns,"path");path.setAttribute("d","M0,0 L0,6 L6,3 z");path.setAttribute("fill",c);marker.append(path);defs.append(marker);});svg.prepend(defs);
+}
+window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();installPrompt=e;$("installBtn").hidden=false;});
+$("installBtn").onclick=async()=>{if(installPrompt){installPrompt.prompt();installPrompt=null;$("installBtn").hidden=true;}};
+if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
+render();analyze();
+</script>
+</body></html>
